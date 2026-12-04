@@ -1,0 +1,592 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chiếc va li thông minh</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      color: #192344;
+      background: #f4f6ff;
+      --ink: #192344;
+      --muted: #53617c;
+      --purple: #5538c9;
+      --border: #e0e4f1;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    button { font: inherit; cursor: pointer; }
+    button:focus-visible { outline: 3px solid #5b40d0; outline-offset: 3px; }
+    main { width: min(100%, 1800px); margin: auto; padding: 14px clamp(10px, 2vw, 28px); display: grid; gap: 12px; }
+    .intro { display: grid; justify-items: center; gap: 4px; text-align: center; margin-bottom: 10px;}
+    h1 { margin: 0; font-size: clamp(1.65rem, 3.3vw, 2.7rem); line-height: 1.05; letter-spacing: -.04em; }
+    .intro p { margin: 0; color: var(--muted); font-size: clamp(.88rem, 1.3vw, 1.1rem); line-height: 1.35; }
+    .lesson { color: var(--muted); font-size: .82rem; font-weight: 700; }
+    .play-area { display: grid; gap: 12px; min-height: 0; }
+    .destinations { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(6px, 1vw, 14px); min-height: 0; }
+    .destination { --accent: #a34a0b; display: grid; grid-template-rows: auto 1fr; gap: 7px; min-width: 0; min-height: 0; padding: clamp(4px, .85vw, 10px); background: #fff; border: 1px solid var(--border); border-radius: 17px; }
+    .destination[data-id="binh"] { --accent: #215788; }
+    .destination[data-id="mai"] { --accent: #99432f; }
+    .character-info { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; padding: 1px 3px; container-type: inline-size; white-space: nowrap; margin-bottom: 5px;}
+    .character-info h2 { margin: 0; font-size: clamp(.86rem, 6.3cqi, 1.45rem); line-height: 1.2; }
+    .weather { margin: 0; color: var(--accent); font-size: clamp(.72rem, 5.1cqi, 1.04rem); font-weight: 700; line-height: 1.2; }
+    @container (width < 248px) { .weather-place { display: none; } }
+    @container (width < 115px) { .name-prefix { display: none; } }
+    .scene { display: grid; place-items: center; width: 100%; min-height: 0; aspect-ratio: 627 / 836; position: relative; overflow: hidden; isolation: isolate; border-radius: 12px; background: #92daf5 var(--scenery) center / cover no-repeat; }
+    .figure { position: relative; width: 100%; aspect-ratio: 627 / 836; pointer-events: none; }
+    .dress-target { position: absolute; inset: 0; z-index: 1; border: 0; background: transparent; }
+    .dress-target:focus-visible { outline-offset: -5px; }
+    .worn-items { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+    .beach { --scenery: url('hinh/nen-bien.jpg'); }
+    .snow { --scenery: url('hinh/nen-tuyet.jpg'); }
+    .autumn { --scenery: url('hinh/nen-mua-thu.jpg'); }
+    .scene.is-target .dress-target:hover, .scene.is-over .dress-target { outline: 4px solid var(--purple); outline-offset: -4px; }
+    .doll { position: absolute; inset: 0; pointer-events: none; }
+    .doll::before { content: ''; position: absolute; inset: 89.8% 23% 6% 23%; border-radius: 50%; background: #2a35502a; filter: blur(3px); }
+    .character-layer { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+    .character-body { clip-path: inset(var(--body-start, 0%) 0 calc(100% - var(--body-cutoff, 100%)) 0); }
+    .character-footwear { mask-image: linear-gradient(transparent calc(var(--body-cutoff) - .95%), #000 var(--body-cutoff)); }
+    .character-top { mask-image: linear-gradient(#000 var(--body-start), transparent calc(var(--body-start) + .95%)); }
+    .character-pants { mask-image: linear-gradient(transparent calc(var(--pants-start) - .95%), #000 var(--pants-start) var(--pants-layer-end), transparent calc(var(--pants-layer-end) + .95%)); }
+    .doll.has-pants .character-body {
+      mask-image: linear-gradient(#000 0 0), linear-gradient(transparent var(--pants-start), #000 var(--pants-start) var(--pants-end), transparent var(--pants-end));
+      mask-size: 100% 100%, 36% 100%;
+      mask-position: center;
+      mask-repeat: no-repeat;
+      mask-composite: exclude;
+    }
+    .doll.has-pants .character-top {
+      clip-path: polygon(0 0, 100% 0, 100% 100%, 68% 100%, 68% var(--hem-side), 60% var(--hem-side), 55% var(--hem-center), 45% var(--hem-center), 40% var(--hem-side), 32% var(--hem-side), 32% 100%, 0 100%);
+    }
+    .character-layer[hidden] { display: none; }
+    .character-head { z-index: 2; }
+    .tray { display: grid; grid-template-rows: auto repeat(5, 1fr); gap: 7px; padding: 12px; min-height: 0; background: #fff; border: 1px solid var(--border); border-radius: 17px; }
+    .tray.is-over { outline: 3px solid var(--purple); outline-offset: -3px; background: #f5f0ff; }
+    .tray h2 { margin: 0; font-size: clamp(1.05rem, 1.55vw, 1.35rem); }
+    .gear-group { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 4px; min-height: 0; }
+    .gear-group h3 { margin: 0; color: var(--muted); font-size: clamp(.8rem, 1.15vw, .98rem); line-height: 1.13; }
+    .group-items { display: grid; grid-template: minmax(0, 1fr) / repeat(3, minmax(0, 1fr)); gap: 5px; min-height: 60px; }
+    .item { border: 1px solid #dce0ee; background: #f6f7fd; border-radius: 10px; color: var(--ink); font-weight: 700; font-size: clamp(.77rem, 1.07vw, 1rem); line-height: 1.12; padding: 3px; display: grid; justify-items: center; align-content: center; gap: 3px; min-width: 0; min-height: 0; touch-action: none; user-select: none; cursor: grab; }
+    .group-items .item { grid-row: 1; grid-template-rows: minmax(0, 1fr) auto; }
+    .item:active { cursor: grabbing; }
+    .drag-preview { position: fixed; z-index: 10; width: clamp(58px, 8vw, 104px); height: clamp(58px, 8vw, 104px); object-fit: contain; pointer-events: none; transform: translate(-50%, -50%); filter: drop-shadow(0 3px 3px #19234466); }
+    .item:hover, .item[aria-pressed="true"] { border-color: var(--purple); background: #eee8ff; }
+    .item[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--purple); }
+    .group-items .item.is-dragging { opacity: .45; }
+    .item-icon { --icon-height: clamp(23px, 5.4dvh, 52px); width: min(100%, 78px); height: var(--icon-height); max-height: 100%; align-self: center; display: block; object-fit: contain; pointer-events: none; }
+    .worn-items .item { position: absolute; inset: var(--area); display: block; z-index: 1; pointer-events: auto; background: transparent; border: 0; padding: 0; }
+    .worn-items [data-slot="head"] { --area: 4% 27% 73%; z-index: 2; }
+    .worn-items [data-slot="neck"] { --area: 31% 39% 55%; z-index: 3; }
+    .worn-items [data-slot="top"] {
+      --area: 32% 25% 42%; z-index: 2;
+      clip-path: polygon(0 88%, 17% 38%, 30% 13%, 40% 0, 60% 0, 70% 13%, 83% 38%, 100% 88%, 87% 96%, 72% 65%, 75% 100%, 25% 100%, 28% 65%, 13% 96%);
+    }
+    .worn-items [data-item="summer"] { --area: 34% 33% 44%; clip-path: none; }
+    .worn-items [data-slot="bottom"] { --area: 54% 32% 26%; }
+    .worn-items [data-length="long"] { --area: 54% 32% 13%; }
+    .worn-items [data-slot="feet"] { --area: 84% 31% 7%; z-index: 3; }
+    .worn-items [data-length="boot"] { --area: 81% 31% 7%; }
+    .worn-items [data-slot="hands"] { --area: 52% 19% 38%; z-index: 3; clip-path: polygon(0 0, 22% 0, 22% 99%, 78% 99%, 78% 0, 100% 0, 100% 100%, 0 100%); }
+    .worn-items .item[aria-pressed="true"] { background: #fff4; box-shadow: inset 0 0 0 2px #fff; }
+    .worn-items .item.is-dragging { background: transparent; box-shadow: none; }
+    .worn-items .item-icon, .worn-items .item-label { display: none; }
+    .result-marks { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+    .result-mark { position: absolute; left: var(--mark-x, 50%); top: var(--mark-y); transform: translate(-50%, -50%); display: grid; place-items: center; width: clamp(18px, 2vw, 28px); aspect-ratio: 1; color: #fff; background: #a93456; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 1px 4px #19234450; font-weight: 900; line-height: 1; }
+    .result-mark.is-right { background: #146447; }
+    .result-mark[data-slot="head"] { --mark-y: 15%; }
+    .result-mark[data-slot="neck"] { --mark-y: 36%; }
+    .result-mark[data-slot="top"] { --mark-x: 48%; --mark-y: 47%; }
+    .result-mark[data-slot="bottom"] { --mark-y: 60%; }
+    .result-mark[data-slot="hands"] { --mark-x: 74%; --mark-y: 57%; }
+    .result-mark[data-slot="feet"] { --mark-x: 61%; --mark-y: 90%; }
+    .game-footer { display: flex; align-items: center; justify-content: flex-end; min-height: 44px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+    .action { border: 1px solid #d6d9eb; border-radius: 10px; padding: 6px 12px; min-height: 39px; color: var(--ink); background: #fff; font-weight: 750; white-space: nowrap; }
+    .action:hover { background: #eeecfa; }
+    .icon-action { display: inline-grid; place-items: center; width: 39px; padding: 0; }
+    .fullscreen-icon { display: block; width: 20px; height: 20px; }
+    .icon-action[hidden], .fullscreen-icon[hidden] { display: none; }
+    .primary { color: #fff; background: var(--purple); border-color: var(--purple); }
+    .primary:hover { background: #4325ad; }
+    @media (min-width: 760px) and (min-height: 420px) and (min-aspect-ratio: 6/5) {
+      main { height: 100dvh; grid-template-rows: auto minmax(0, 1fr) auto; }
+      .play-area { grid-template-columns: minmax(0, 1fr) clamp(240px, 29vw, 440px); }
+      .destination { grid-template-rows: auto minmax(0, 1fr); }
+      .scene { container-type: size; aspect-ratio: auto; }
+      .figure { width: min(100%, 75cqh); }
+      .tray { grid-template-rows: auto repeat(5, minmax(0, 1fr)); }
+      .group-items { min-height: 0; }
+    }
+    @media (max-height: 600px) and (min-width: 760px) {
+      main { padding-block: 8px; gap: 7px; }
+      h1 { font-size: clamp(1.5rem, 4.6dvh, 2.1rem); }
+      .tray { gap: 4px; padding: 7px; }
+      .gear-group { gap: 2px; }
+      .item { gap: 1px; }
+      .item-icon { --icon-height: clamp(17px, 4.7dvh, 29px); }
+      .game-footer { min-height: 37px; }
+      .action { min-height: 36px; }
+      .icon-action { width: 36px; }
+    }
+    @media (max-height: 485px) and (min-width: 760px) and (min-aspect-ratio: 6/5) {
+      main { padding-block: 6px; gap: 5px; }
+      .intro p { font-size: .82rem; }
+      .lesson { display: none; }
+      .game-footer { min-height: 32px; }
+      .action { min-height: 32px; padding-block: 3px; font-size: .85rem; }
+      .tray { gap: 3px; padding: 5px 7px; }
+      .tray h2 { font-size: 1rem; }
+      .gear-group h3 { font-size: .75rem; }
+      .group-items .item { padding: 1px 2px; font-size: .7rem; }
+      .item-icon { --icon-height: 16px; }
+    }
+    @media (max-width: 520px) {
+      .destination { border-radius: 11px; }
+      .scene { border-radius: 7px; }
+    }
+    @media (prefers-reduced-motion: no-preference) { button { transition: background-color .15s, border-color .15s; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="intro">
+      <span class="lesson">Bài 27 · Tự nhiên và Xã hội lớp 3</span>
+      <h1>Chiếc va li thông minh</h1>
+    </header>
+    <div class="play-area">
+      <section class="destinations" aria-label="Ba bạn nhỏ">
+        <article class="destination" data-id="an" aria-labelledby="title-an">
+          <div class="character-info">
+            <h2 id="title-an"><span class="name-prefix">Bạn </span>An</h2>
+            <p class="weather"><span class="weather-place">Biển nhiệt đới · </span>Nắng nóng</p>
+          </div>
+          <div class="scene beach">
+            <button class="dress-target" type="button" aria-label="Mặc đồ cho An"></button>
+          </div>
+        </article>
+        <article class="destination" data-id="binh" aria-labelledby="title-binh">
+          <div class="character-info">
+            <h2 id="title-binh"><span class="name-prefix">Bạn </span>Bình</h2>
+            <p class="weather"><span class="weather-place">Vùng băng tuyết · </span>Rất lạnh</p>
+          </div>
+          <div class="scene snow">
+            <button class="dress-target" type="button" aria-label="Mặc đồ cho Bình"></button>
+          </div>
+        </article>
+        <article class="destination" data-id="mai" aria-labelledby="title-mai">
+          <div class="character-info">
+            <h2 id="title-mai"><span class="name-prefix">Bạn </span>Mai</h2>
+            <p class="weather"><span class="weather-place">Vườn mùa thu · </span>Se lạnh</p>
+          </div>
+          <div class="scene autumn">
+            <button class="dress-target" type="button" aria-label="Mặc đồ cho Mai"></button>
+          </div>
+        </article>
+      </section>
+      <section class="tray" aria-labelledby="tray-title">
+        <h2 id="tray-title">Đồ để chọn</h2>
+        <section class="gear-group" aria-labelledby="gear-head">
+          <h3 id="gear-head">Nón</h3>
+          <div class="group-items" data-group="head"></div>
+        </section>
+        <section class="gear-group" aria-labelledby="gear-top">
+          <h3 id="gear-top">Áo</h3>
+          <div class="group-items" data-group="top"></div>
+        </section>
+        <section class="gear-group" aria-labelledby="gear-bottom">
+          <h3 id="gear-bottom">Quần</h3>
+          <div class="group-items" data-group="bottom"></div>
+        </section>
+        <section class="gear-group" aria-labelledby="gear-feet">
+          <h3 id="gear-feet">Giày dép</h3>
+          <div class="group-items" data-group="feet"></div>
+        </section>
+        <section class="gear-group" aria-labelledby="gear-accessories">
+          <h3 id="gear-accessories">Khăn và găng tay</h3>
+          <div class="group-items" data-group="accessories"></div>
+        </section>
+      </section>
+    </div>
+    <div class="game-footer">
+      <p class="sr-only" id="feedback" role="status"></p>
+      <div class="actions">
+        <button class="action" type="button" id="return" hidden>Trả về khay</button>
+        <button class="action icon-action" type="button" id="fullscreen" aria-label="Toàn màn hình" title="Toàn màn hình" hidden>
+          <svg class="fullscreen-icon" id="enter-fullscreen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/>
+          </svg>
+          <svg class="fullscreen-icon" id="exit-fullscreen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+            <path d="M3 9h6V3m12 6h-6V3M3 15h6v6m12-6h-6v6"/>
+          </svg>
+        </button>
+        <button class="action" type="button" id="reset">Chơi lại</button>
+        <button class="action primary" type="button" id="check">Kiểm tra</button>
+      </div>
+    </div>
+  </main>
+  <template id="doll-template">
+    <div class="figure">
+      <div class="doll" aria-hidden="true">
+        <img class="character-layer character-body" src="hinh/than-chung.png" alt="" draggable="false">
+        <img class="character-layer character-footwear" alt="" draggable="false" hidden>
+        <img class="character-layer character-pants" alt="" draggable="false" hidden>
+        <img class="character-layer character-top" alt="" draggable="false" hidden>
+        <img class="character-layer character-gloves" alt="" draggable="false" hidden>
+        <img class="character-layer character-scarf" alt="" draggable="false" hidden>
+        <img class="character-layer character-head" alt="" draggable="false">
+      </div>
+      <div class="worn-items"></div>
+      <div class="result-marks" aria-hidden="true"></div>
+    </div>
+  </template>
+  <script>
+    const items = [
+      { id: 'coat', label: 'Áo khoác phao', answer: 'binh', slot: 'top' },
+      { id: 'luoi-trai', label: 'Nón lưỡi trai', answer: 'an', slot: 'head' },
+      { id: 'sweater', label: 'Áo len mỏng', answer: 'mai', slot: 'top' },
+      { id: 'scarf', label: 'Khăn len dày', answer: 'binh', slot: 'neck' },
+      { id: 'summer', label: 'Áo thun sọc', answer: 'an', slot: 'top' },
+      { id: 'gloves', label: 'Găng tay len', answer: 'binh', slot: 'hands' },
+      { id: 'len', label: 'Nón len', answer: 'binh', slot: 'head' },
+      { id: 'giay-the-thao', label: 'Giày thể thao', answer: 'mai', slot: 'feet' },
+      { id: 'dep', label: 'Dép quai hậu', answer: 'an', slot: 'feet' },
+      { id: 'bot-tuyet', label: 'Bốt đi tuyết', answer: 'binh', slot: 'feet' },
+      { id: 'quan-short', label: 'Quần short xanh', answer: 'an', slot: 'bottom' },
+      { id: 'quan-am', label: 'Quần giữ ấm', answer: 'binh', slot: 'bottom' },
+      { id: 'quan-olive', label: 'Quần dài xanh ô liu', answer: 'mai', slot: 'bottom' },
+      { id: 'khan-mong', label: 'Khăn choàng mỏng', answer: 'mai', slot: 'neck' }
+    ];
+    const groups = new Map(Array.from(document.querySelectorAll('.group-items'), group => [group.dataset.group, group]));
+    const feedback = document.querySelector('#feedback');
+    const returnButton = document.querySelector('#return');
+    const dollTemplate = document.querySelector('#doll-template');
+    const cards = new Map();
+    const resultMarks = new Map();
+    const destinations = new Map();
+    const placements = new Map();
+    const names = { an: 'An', binh: 'Bình', mai: 'Mai' };
+    const portraits = { an: 'dau-an.png', binh: 'dau-binh.png', mai: 'dau-mai-v2.png' };
+    const footwear = {
+      dep: { file: 'dep-quai-hau.png', cut: 710, pantsEnd: 730 },
+      'bot-tuyet': { file: 'bot-di-tuyet.png', cut: 670, pantsEnd: 687 },
+      'giay-the-thao': { file: 'giay-the-thao.png', cut: 710, pantsEnd: 725 }
+    };
+    const tops = {
+      summer: { file: 'ao-thun-soc.png', cut: 520, hem: [458, 465] },
+      coat: { file: 'ao-khoac-phao.png', cut: 520, hem: [473, 481], cuff: [[165, 444], [172, 447], [179, 452], [185, 459], [191, 466], [199, 466]] },
+      sweater: { file: 'ao-len-vang.png', cut: 520, hem: [458, 465], cuff: [[166, 442], [173, 444], [180, 449], [186, 454], [191, 459], [199, 459]] }
+    };
+    const pants = {
+      'quan-short': { file: 'quan-short-xanh.png', end: 608 },
+      'quan-am': { file: 'quan-giu-am.png', end: 750, long: true },
+      'quan-olive': { file: 'quan-olive.png', end: 750, long: true }
+    };
+    const accessories = {
+      gloves: 'gang-tay-len.png',
+      scarf: 'khan-len-day.png',
+      'khan-mong': 'khan-choang-mong.png'
+    };
+    const pantsStart = 460;
+    let selected = null;
+    let activeDrag = null;
+    let checked = false;
+
+    function makeItemImage(id, className) {
+      const image = document.createElement('img');
+      image.className = className;
+      image.src = `hinh/vat-pham/${id}.png`;
+      image.alt = '';
+      image.draggable = false;
+      return image;
+    }
+
+    function showLayer(layer, file) {
+      layer.hidden = !file;
+      if (!file) return;
+      const src = `hinh/${file}`;
+      if (layer.getAttribute('src') !== src) layer.setAttribute('src', src);
+    }
+
+    function tuckGloveCuffs(layer, cuff) {
+      if (!cuff) {
+        layer.style.clipPath = '';
+        return;
+      }
+      const edge = cuff[0][0];
+      const rightCuff = [...cuff].reverse().map(([x, y]) => [627 - x, y]);
+      const points = [
+        [0, 0], [edge, 0], ...cuff, ...rightCuff,
+        [627 - edge, 0], [627, 0], [627, 836], [0, 836]
+      ];
+      layer.style.clipPath = `polygon(${points.map(([x, y]) => `${100 * x / 627}% ${100 * y / 836}%`).join(', ')})`;
+    }
+
+    function refreshOutfit(id, { doll, portrait, shoes, trousers, shirt, gloves, scarf }) {
+      const wornItems = items.filter(item => placements.get(item.id) === id);
+      const hat = wornItems.find(item => item.slot === 'head')?.id;
+      const shoe = footwear[wornItems.find(item => item.slot === 'feet')?.id];
+      const top = tops[wornItems.find(item => item.slot === 'top')?.id];
+      const bottom = pants[wornItems.find(item => item.slot === 'bottom')?.id];
+      showLayer(portrait, hat ? `dau-${id}-${hat}.png` : portraits[id]);
+      showLayer(shoes, shoe?.file);
+      showLayer(shirt, top?.file);
+      showLayer(trousers, bottom?.file);
+      showLayer(gloves, accessories[wornItems.find(item => item.slot === 'hands')?.id]);
+      showLayer(scarf, accessories[wornItems.find(item => item.slot === 'neck')?.id]);
+      tuckGloveCuffs(gloves, top?.cuff);
+      doll.style.setProperty('--body-cutoff', shoe ? `${100 * shoe.cut / 836}%` : '100%');
+      doll.style.setProperty('--body-start', top ? `${100 * top.cut / 836}%` : '0%');
+      doll.classList.toggle('has-pants', Boolean(bottom));
+      if (bottom) {
+        const visibleEnd = bottom.long && shoe ? shoe.pantsEnd : bottom.end;
+        doll.style.setProperty('--pants-start', `${100 * pantsStart / 836}%`);
+        doll.style.setProperty('--pants-end', `${100 * bottom.end / 836}%`);
+        doll.style.setProperty('--pants-layer-end', `${100 * visibleEnd / 836}%`);
+      }
+      if (top && bottom) {
+        doll.style.setProperty('--hem-side', `${100 * top.hem[0] / 836}%`);
+        doll.style.setProperty('--hem-center', `${100 * top.hem[1] / 836}%`);
+      }
+    }
+
+    function announce(message, success = false) {
+      feedback.textContent = message;
+      feedback.classList.toggle('success', success);
+    }
+
+    function trayGroupFor(item) {
+      return groups.get(item.slot) ?? groups.get('accessories');
+    }
+
+    function refresh() {
+      for (const item of items) {
+        const card = cards.get(item.id);
+        const destination = placements.get(item.id);
+        const container = destination ? destinations.get(destination).wornItems : trayGroupFor(item);
+        if (card.parentElement !== container) {
+          if (destination) {
+            container.append(card);
+          } else {
+            const next = Array.from(container.children).find(other => Number(other.style.gridColumn) > Number(card.style.gridColumn));
+            container.insertBefore(card, next ?? null);
+          }
+        }
+        const judged = checked && Boolean(destination);
+        const correct = judged && destination === item.answer;
+        card.setAttribute('aria-pressed', String(selected === item.id));
+        card.classList.toggle('is-right', correct);
+        card.classList.toggle('is-wrong', judged && !correct);
+        const mark = resultMarks.get(item.id);
+        if (judged) {
+          const marks = destinations.get(destination).marks;
+          mark.textContent = correct ? '✓' : '✗';
+          mark.classList.toggle('is-right', correct);
+          if (mark.parentElement !== marks) marks.append(mark);
+        } else {
+          mark.remove();
+        }
+        const verb = clothingVerb(item);
+        const location = destination ? `Bạn ${names[destination]} đang ${verb}` : 'Khay đồ';
+        const result = judged ? (correct ? ', đúng' : ', chưa đúng') : '';
+        card.title = item.label;
+        card.setAttribute('aria-label', `${item.label}, ${location}${result}`);
+      }
+      for (const [id, destination] of destinations) {
+        destination.scene.classList.toggle('is-target', Boolean(selected));
+        refreshOutfit(id, destination);
+      }
+      returnButton.hidden = !placements.has(selected);
+    }
+
+    function move(id, destination) {
+      if (!cards.has(id)) return;
+      const item = items.find(entry => entry.id === id);
+      const replaced = destination && item.slot && items.find(other => other.id !== id && other.slot === item.slot && placements.get(other.id) === destination);
+      if (replaced) placements.delete(replaced.id);
+      if (destination) placements.set(id, destination);
+      else placements.delete(id);
+      checked = false;
+      selected = null;
+      refresh();
+      const action = destination ? `Bạn ${names[destination]} đã ${clothingVerb(item)} ${item.label.toLowerCase()}.` : `Đã trả ${item.label.toLowerCase()} về khay.`;
+      const returned = replaced ? ` Đã trả ${replaced.label.toLowerCase()} về khay.` : '';
+      announce(`${action}${returned} Đã dùng ${placements.size}/${items.length} món.`);
+    }
+
+    function clothingVerb(item) {
+      return { head: 'đội', feet: 'mang', neck: 'quàng', hands: 'đeo' }[item.slot] ?? 'mặc';
+    }
+
+    function dropTargetAt(event) {
+      return document.elementFromPoint(event.clientX, event.clientY)?.closest('.scene, .tray');
+    }
+
+    function enableDrag(card, id) {
+      let suppressClick = false;
+      card.addEventListener('click', event => {
+        if (suppressClick && event.detail > 0) event.stopImmediatePropagation();
+        suppressClick = false;
+      }, true);
+      card.addEventListener('pointerdown', event => {
+        suppressClick = false;
+        if (!event.isPrimary || event.button !== 0 || activeDrag) return;
+        activeDrag = { card, pointer: event.pointerId, x: event.clientX, y: event.clientY, preview: null, target: null };
+        card.setPointerCapture(event.pointerId);
+      });
+      card.addEventListener('pointermove', event => {
+        const drag = activeDrag;
+        if (drag?.card !== card || drag.pointer !== event.pointerId) return;
+        if (!drag.preview) {
+          if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) return;
+          if (selected) {
+            selected = null;
+            refresh();
+          }
+          drag.preview = makeItemImage(id, 'drag-preview');
+          document.body.append(drag.preview);
+          card.classList.add('is-dragging');
+        }
+        drag.preview.style.left = `${event.clientX}px`;
+        drag.preview.style.top = `${event.clientY}px`;
+        const target = dropTargetAt(event);
+        if (target !== drag.target) {
+          drag.target?.classList.remove('is-over');
+          drag.target = target;
+          target?.classList.add('is-over');
+        }
+      });
+      const finish = event => {
+        if (activeDrag?.card !== card || activeDrag.pointer !== event.pointerId) return;
+        const { preview, target } = activeDrag;
+        activeDrag = null;
+        if (!preview) return;
+        suppressClick = true;
+        card.classList.remove('is-dragging');
+        preview.remove();
+        target?.classList.remove('is-over');
+        if (event.type === 'pointerup') {
+          const drop = dropTargetAt(event);
+          if (drop) move(id, drop.dataset.id || null);
+        }
+      };
+      card.addEventListener('pointerup', finish);
+      card.addEventListener('pointercancel', finish);
+      card.addEventListener('lostpointercapture', finish);
+    }
+
+    for (const article of document.querySelectorAll('.destination')) {
+      const id = article.dataset.id;
+      const scene = article.querySelector('.scene');
+      scene.dataset.id = id;
+      scene.append(dollTemplate.content.cloneNode(true));
+      const doll = scene.querySelector('.doll');
+      const portrait = doll.querySelector('.character-head');
+      const shoes = doll.querySelector('.character-footwear');
+      const trousers = doll.querySelector('.character-pants');
+      const shirt = doll.querySelector('.character-top');
+      const gloves = doll.querySelector('.character-gloves');
+      const scarf = doll.querySelector('.character-scarf');
+      const wornItems = scene.querySelector('.worn-items');
+      const marks = scene.querySelector('.result-marks');
+      destinations.set(id, { scene, wornItems, marks, doll, portrait, shoes, trousers, shirt, gloves, scarf });
+      scene.addEventListener('click', event => {
+        if (event.target.closest('.item')) return;
+        if (selected) move(selected, id);
+        else announce('Hãy chọn một thẻ trang phục trước.');
+      });
+    }
+
+    for (const item of items) {
+      const card = document.createElement('button');
+      card.className = 'item';
+      card.dataset.item = item.id;
+      card.dataset.slot = item.slot;
+      if (pants[item.id]?.long) card.dataset.length = 'long';
+      if (item.id === 'bot-tuyet') card.dataset.length = 'boot';
+      card.type = 'button';
+      const icon = makeItemImage(item.id, 'item-icon');
+      const label = document.createElement('span');
+      label.className = 'item-label';
+      label.textContent = item.label;
+      const mark = document.createElement('span');
+      mark.className = 'result-mark';
+      mark.dataset.slot = item.slot;
+      resultMarks.set(item.id, mark);
+      card.append(icon, label);
+      const group = trayGroupFor(item);
+      card.style.gridColumn = String(group.children.length + 1);
+      group.append(card);
+      enableDrag(card, item.id);
+      card.addEventListener('click', () => {
+        const owner = placements.get(item.id);
+        if (owner && selected && selected !== item.id && placements.get(selected) !== owner) {
+          move(selected, owner);
+          return;
+        }
+        selected = selected === item.id ? null : item.id;
+        refresh();
+        const instruction = owner ? 'Bấm vào bạn khác hoặc chọn Trả về khay.' : 'Bấm vào nhân vật để mặc.';
+        announce(selected ? `Đã chọn ${item.label.toLowerCase()}. ${instruction}` : 'Đã bỏ chọn đồ.');
+      });
+      cards.set(item.id, card);
+    }
+
+    returnButton.addEventListener('click', () => {
+      const card = cards.get(selected);
+      move(selected, null);
+      card.focus();
+    });
+    document.querySelector('#check').addEventListener('click', () => {
+      checked = true;
+      selected = null;
+      refresh();
+      const correct = items.filter(item => placements.get(item.id) === item.answer).length;
+      const wrong = placements.size - correct;
+      const remaining = items.length - placements.size;
+      if (correct === items.length) {
+        announce(`Chính xác cả ${items.length} món! Vì sao em chọn những món đồ này cho từng bạn?`, true);
+        return;
+      }
+      const notes = [`${correct}/${items.length} món đúng.`];
+      if (wrong) notes.push(`Chuyển ${wrong} món có dấu ✗ sang bạn phù hợp.`);
+      if (remaining) notes.push(`Còn ${remaining} món trong khay.`);
+      announce(notes.join(' '));
+    });
+    document.querySelector('#reset').addEventListener('click', () => {
+      placements.clear();
+      selected = null;
+      checked = false;
+      for (const item of items) trayGroupFor(item).append(cards.get(item.id));
+      refresh();
+      announce(`Đã đặt lại trò chơi. Đã dùng 0/${items.length} món.`);
+    });
+
+    const fullscreen = document.querySelector('#fullscreen');
+    const enterFullscreen = document.querySelector('#enter-fullscreen');
+    const exitFullscreen = document.querySelector('#exit-fullscreen');
+    fullscreen.hidden = !document.fullscreenEnabled;
+    fullscreen.addEventListener('click', async () => {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await document.documentElement.requestFullscreen();
+      } catch {
+        announce('Trình duyệt chưa mở được toàn màn hình.');
+      }
+    });
+    document.addEventListener('fullscreenchange', () => {
+      const expanded = Boolean(document.fullscreenElement);
+      const action = expanded ? 'Thoát toàn màn hình' : 'Toàn màn hình';
+      enterFullscreen.toggleAttribute('hidden', expanded);
+      exitFullscreen.toggleAttribute('hidden', !expanded);
+      fullscreen.setAttribute('aria-label', action);
+      fullscreen.title = action;
+    });
+
+    refresh();
+    announce(`Đã dùng 0/${items.length} món.`);
+  </script>
+</body>
+</html>
