@@ -116,6 +116,7 @@
     .loading-panel { display: grid; justify-items: center; gap: 12px; width: min(100%, 330px); padding: 22px; text-align: center; background: #fff; border: 1px solid var(--border); border-radius: 16px; }
     .loading-panel p { margin: 0; font-weight: 700; }
     .loading-panel progress { width: 100%; height: 12px; accent-color: var(--purple); }
+    .fireworks { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 15; pointer-events: none; }
     @media (min-width: 760px) and (min-height: 420px) and (min-aspect-ratio: 6/5) {
       main { height: 100dvh; grid-template-rows: auto minmax(0, 1fr) auto; }
       .play-area { grid-template-columns: minmax(0, 1fr) clamp(240px, 29vw, 440px); }
@@ -152,7 +153,9 @@
       .destination { border-radius: 11px; }
       .scene { border-radius: 7px; }
     }
-    @media (prefers-reduced-motion: no-preference) { button { transition: background-color .15s, border-color .15s; } }
+    @media (prefers-reduced-motion: no-preference) {
+      button { transition: background-color .15s, border-color .15s; }
+    }
   </style>
 </head>
 <body>
@@ -239,6 +242,7 @@
       </div>
     </div>
   </main>
+  <canvas class="fireworks" id="fireworks" aria-hidden="true" hidden></canvas>
   <template id="doll-template">
     <div class="figure">
       <div class="doll" aria-hidden="true">
@@ -267,8 +271,8 @@
       { id: 'dep', label: 'Dép quai hậu', answer: 'an', slot: 'feet' },
       { id: 'bot-tuyet', label: 'Bốt đi tuyết', answer: 'binh', slot: 'feet' },
       { id: 'quan-short', label: 'Quần short xanh', answer: 'an', slot: 'bottom' },
-      { id: 'quan-am', label: 'Quần giữ ấm', answer: 'binh', slot: 'bottom' },
-      { id: 'quan-olive', label: 'Quần dài xanh', answer: 'mai', slot: 'bottom' },
+      { id: 'quan-am', label: 'Quần dài', answer: 'binh', slot: 'bottom' },
+      { id: 'quan-olive', label: 'Quần xanh', answer: 'mai', slot: 'bottom' },
       { id: 'khan-mong', label: 'Khăn choàng mỏng', answer: 'mai', slot: 'neck' }
     ];
     const groups = new Map(Array.from(document.querySelectorAll('.group-items'), group => [group.dataset.group, group]));
@@ -607,6 +611,113 @@
       move(selected, null);
       card.focus();
     });
+    const fireworks = document.querySelector('#fireworks');
+    let fireworksFrame = 0;
+
+    function stopFireworks() {
+      cancelAnimationFrame(fireworksFrame);
+      fireworks.hidden = true;
+    }
+
+    function launchFireworks() {
+      stopFireworks();
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const ctx = fireworks.getContext('2d');
+      if (!ctx) return;
+
+      const colors = ['#e64c81', '#7445ec', '#e28516', '#1896c9', '#159e79', '#e25237'];
+      const rocketsPerWave = 18;
+      const rocketsPerBurst = 3;
+      const flightTime = .76;
+      const sparkLifetime = 1.45;
+      const sparkCount = 50;
+      const launches = Array.from({ length: 7 * rocketsPerWave }, (_, index) => {
+        const wave = Math.floor(index / rocketsPerWave);
+        const order = index % rocketsPerWave;
+        const column = (order * 5 + wave) % rocketsPerWave;
+        const center = .045 + .91 * (column + .5) / rocketsPerWave;
+        const sparks = Array.from({ length: sparkCount }, (_, i) => {
+          const angle = 2 * Math.PI * (i + Math.random()) / sparkCount;
+          const speed = .55 + Math.random() * .45;
+          return [Math.cos(angle) * speed, Math.sin(angle) * speed];
+        });
+        return {
+          from: center + (Math.random() - .5) * .1,
+          x: center + (Math.random() - .5) * .07,
+          y: .16 + ((order + wave * 2) % 5) * .095 + Math.random() * .045,
+          delay: wave * 1.55 + Math.floor(order / rocketsPerBurst) * .1,
+          color: colors[(order + wave) % colors.length],
+          size: .78 + Math.random() * .44,
+          sparks
+        };
+      });
+      const rocketLifetime = flightTime + sparkLifetime;
+      const duration = launches[launches.length - 1].delay + rocketLifetime;
+      let start;
+      fireworks.hidden = false;
+
+      function draw(now) {
+        start ??= now;
+        const time = (now - start) / 1000;
+        if (time >= duration) {
+          stopFireworks();
+          return;
+        }
+
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+        const scale = Math.min(window.devicePixelRatio || 1, 2);
+        const pixelWidth = Math.round(width * scale);
+        const pixelHeight = Math.round(height * scale);
+        if (fireworks.width !== pixelWidth || fireworks.height !== pixelHeight) {
+          fireworks.width = pixelWidth;
+          fireworks.height = pixelHeight;
+        }
+        ctx.setTransform(scale, 0, 0, scale, 0, 0);
+        ctx.clearRect(0, 0, width, height);
+        ctx.lineCap = 'round';
+
+        const maxRadius = Math.min(width, height) * .25;
+        for (const { from, x, y, delay, color, size, sparks } of launches) {
+          const age = time - delay;
+          if (age < 0 || age > rocketLifetime) continue;
+          ctx.strokeStyle = color;
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          if (age < flightTime) {
+            const ascent = 1 - (1 - age / flightTime) ** 1.4;
+            const trail = Math.max(0, ascent - .13);
+            const rocketX = (from + (x - from) * ascent) * width;
+            const rocketY = (1 - (1 - y) * ascent) * height;
+            ctx.globalAlpha = .8;
+            ctx.lineWidth = 3;
+            ctx.moveTo((from + (x - from) * trail) * width, (1 - (1 - y) * trail) * height);
+            ctx.lineTo(rocketX, rocketY);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(rocketX, rocketY, 3.5, 0, 2 * Math.PI);
+            ctx.fill();
+          } else {
+            const radius = maxRadius * size;
+            const progress = (age - flightTime) / sparkLifetime;
+            const drift = radius * (1 - (1 - progress) ** 2);
+            const tail = Math.max(0, drift - radius * .11 * (1 - progress));
+            const fall = radius * .35 * progress ** 2;
+            ctx.globalAlpha = 1 - progress;
+            ctx.lineWidth = 2.5;
+            for (const [dx, dy] of sparks) {
+              ctx.moveTo(x * width + dx * tail, y * height + dy * tail + fall);
+              ctx.lineTo(x * width + dx * drift, y * height + dy * drift + fall);
+            }
+            ctx.stroke();
+          }
+        }
+        fireworksFrame = requestAnimationFrame(draw);
+      }
+
+      fireworksFrame = requestAnimationFrame(draw);
+    }
+
     document.querySelector('#check').addEventListener('click', () => {
       checked = true;
       selected = null;
@@ -615,15 +726,19 @@
       const wrong = placements.size - correct;
       const remaining = items.length - placements.size;
       if (correct === items.length) {
-        announce(`Chính xác cả ${items.length} món! Vì sao em chọn những món đồ này cho từng bạn?`, true);
+        const message = `Các em đã chọn đúng cả ${correct} món cho An, Bình và Mai!`;
+        announce(message, true);
+        launchFireworks();
         return;
       }
+      stopFireworks();
       const notes = [`${correct}/${items.length} món đúng.`];
       if (wrong) notes.push(`Chuyển ${wrong} món có dấu ✗ sang bạn phù hợp.`);
       if (remaining) notes.push(`Còn ${remaining} món trong khay.`);
       announce(notes.join(' '));
     });
     document.querySelector('#reset').addEventListener('click', () => {
+      stopFireworks();
       placements.clear();
       selected = null;
       checked = false;
