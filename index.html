@@ -111,6 +111,11 @@
     .icon-action[hidden], .fullscreen-icon[hidden] { display: none; }
     .primary { color: #fff; background: var(--purple); border-color: var(--purple); }
     .primary:hover { background: #4325ad; }
+    .loading-overlay { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 16px; background: #f4f6ffe8; }
+    .loading-overlay[hidden] { display: none; }
+    .loading-panel { display: grid; justify-items: center; gap: 12px; width: min(100%, 330px); padding: 22px; text-align: center; background: #fff; border: 1px solid var(--border); border-radius: 16px; }
+    .loading-panel p { margin: 0; font-weight: 700; }
+    .loading-panel progress { width: 100%; height: 12px; accent-color: var(--purple); }
     @media (min-width: 760px) and (min-height: 420px) and (min-aspect-ratio: 6/5) {
       main { height: 100dvh; grid-template-rows: auto minmax(0, 1fr) auto; }
       .play-area { grid-template-columns: minmax(0, 1fr) clamp(240px, 29vw, 440px); }
@@ -151,7 +156,14 @@
   </style>
 </head>
 <body>
-  <main>
+  <div class="loading-overlay" id="loading-overlay">
+    <div class="loading-panel">
+      <p id="loading-status" role="status">Đang tải ảnh trò chơi…</p>
+      <progress id="loading-progress" aria-label="Tiến độ tải ảnh"></progress>
+      <button class="action" id="retry-loading" type="button" hidden>Tải lại ảnh</button>
+    </div>
+  </div>
+  <main inert>
     <header class="intro">
       <span class="lesson">Bài 27 · Tự nhiên và Xã hội lớp 3</span>
       <h1>Chiếc va li thông minh</h1>
@@ -270,25 +282,27 @@
     const names = { an: 'An', binh: 'Bình', mai: 'Mai' };
     const portraits = { an: 'dau-an.png', binh: 'dau-binh.png', mai: 'dau-mai-v2.png' };
     const footwear = {
-      dep: { file: 'dep-quai-hau.png', cut: 710, pantsEnd: 730 },
-      'bot-tuyet': { file: 'bot-di-tuyet.png', cut: 670, pantsEnd: 687 },
-      'giay-the-thao': { file: 'giay-the-thao.png', cut: 710, pantsEnd: 725 }
+      dep: { file: 'dep-quai-hau.webp', cut: 710, pantsEnd: 730 },
+      'bot-tuyet': { file: 'bot-di-tuyet.webp', cut: 670, pantsEnd: 687 },
+      'giay-the-thao': { file: 'giay-the-thao.webp', cut: 710, pantsEnd: 725 }
     };
     const tops = {
-      summer: { file: 'ao-thun-soc.png', cut: 520, hem: [458, 465] },
-      coat: { file: 'ao-khoac-phao.png', cut: 520, hem: [473, 481], cuff: [[165, 444], [172, 447], [179, 452], [185, 459], [191, 466], [199, 466]] },
-      sweater: { file: 'ao-len-vang.png', cut: 520, hem: [458, 465], cuff: [[166, 442], [173, 444], [180, 449], [186, 454], [191, 459], [199, 459]] }
+      summer: { file: 'ao-thun-soc.webp', cut: 520, hem: [458, 465] },
+      coat: { file: 'ao-khoac-phao.webp', cut: 520, hem: [473, 481], cuff: [[165, 444], [172, 447], [179, 452], [185, 459], [191, 466], [199, 466]] },
+      sweater: { file: 'ao-len-vang.webp', cut: 520, hem: [458, 465], cuff: [[166, 442], [173, 444], [180, 449], [186, 454], [191, 459], [199, 459]] }
     };
     const pants = {
-      'quan-short': { file: 'quan-short-xanh.png', end: 608 },
-      'quan-am': { file: 'quan-giu-am.png', end: 750, long: true },
-      'quan-olive': { file: 'quan-olive.png', end: 750, long: true }
+      'quan-short': { file: 'quan-short-xanh.webp', end: 608 },
+      'quan-am': { file: 'quan-giu-am.webp', end: 750, long: true },
+      'quan-olive': { file: 'quan-olive.webp', end: 750, long: true }
     };
     const accessories = {
-      gloves: 'gang-tay-len.png',
-      scarf: 'khan-len-day.png',
-      'khan-mong': 'khan-choang-mong.png'
+      gloves: 'gang-tay-len.webp',
+      scarf: 'khan-len-day.webp',
+      'khan-mong': 'khan-choang-mong.webp'
     };
+    const garments = { ...footwear, ...tops, ...pants };
+    const outfitImages = new Map();
     const pantsStart = 460;
     let selected = null;
     let activeDrag = null;
@@ -303,10 +317,63 @@
       return image;
     }
 
+    function preloadOutfitImage(file, priority) {
+      const cached = outfitImages.get(file);
+      if (cached) {
+        if (!cached.ready && priority === 'high') cached.image.fetchPriority = 'high';
+        return cached;
+      }
+      const image = new Image();
+      let complete;
+      const done = new Promise(resolve => { complete = resolve; });
+      const entry = { image, file, ready: false, done };
+      outfitImages.set(file, entry);
+      image.fetchPriority = priority;
+      image.addEventListener('load', async () => {
+        if (image.decode) await image.decode().catch(() => {});
+        entry.ready = true;
+        complete(true);
+        for (const person of new Set(placements.values())) {
+          refreshOutfit(person, destinations.get(person));
+        }
+      }, { once: true });
+      image.addEventListener('error', () => {
+        if (entry.file.endsWith('.webp')) {
+          entry.file = file.replace(/\.webp$/, '.png');
+          image.src = `hinh/${entry.file}`;
+          return;
+        }
+        outfitImages.delete(file);
+        complete(false);
+      });
+      image.src = `hinh/${file}`;
+      return entry;
+    }
+
+    function hatImage(person, hat) {
+      return `dau-${person}-${hat}.webp`;
+    }
+
+    function filesForItem(item) {
+      if (item.slot === 'head') {
+        return Object.keys(portraits).map(person => hatImage(person, item.id));
+      }
+      return [garments[item.id]?.file ?? accessories[item.id]];
+    }
+
+    function readyImage(file) {
+      return file && preloadOutfitImage(file, 'high').ready ? file : null;
+    }
+
+    function readyGarment(id) {
+      const garment = garments[id];
+      return readyImage(garment?.file) ? garment : null;
+    }
+
     function showLayer(layer, file) {
       layer.hidden = !file;
       if (!file) return;
-      const src = `hinh/${file}`;
+      const src = `hinh/${outfitImages.get(file)?.file ?? file}`;
       if (layer.getAttribute('src') !== src) layer.setAttribute('src', src);
     }
 
@@ -327,15 +394,15 @@
     function refreshOutfit(id, { doll, portrait, shoes, trousers, shirt, gloves, scarf }) {
       const wornItems = items.filter(item => placements.get(item.id) === id);
       const hat = wornItems.find(item => item.slot === 'head')?.id;
-      const shoe = footwear[wornItems.find(item => item.slot === 'feet')?.id];
-      const top = tops[wornItems.find(item => item.slot === 'top')?.id];
-      const bottom = pants[wornItems.find(item => item.slot === 'bottom')?.id];
-      showLayer(portrait, hat ? `dau-${id}-${hat}.png` : portraits[id]);
+      const shoe = readyGarment(wornItems.find(item => item.slot === 'feet')?.id);
+      const top = readyGarment(wornItems.find(item => item.slot === 'top')?.id);
+      const bottom = readyGarment(wornItems.find(item => item.slot === 'bottom')?.id);
+      showLayer(portrait, (hat && readyImage(hatImage(id, hat))) || portraits[id]);
       showLayer(shoes, shoe?.file);
       showLayer(shirt, top?.file);
       showLayer(trousers, bottom?.file);
-      showLayer(gloves, accessories[wornItems.find(item => item.slot === 'hands')?.id]);
-      showLayer(scarf, accessories[wornItems.find(item => item.slot === 'neck')?.id]);
+      showLayer(gloves, readyImage(accessories[wornItems.find(item => item.slot === 'hands')?.id]));
+      showLayer(scarf, readyImage(accessories[wornItems.find(item => item.slot === 'neck')?.id]));
       tuckGloveCuffs(gloves, top?.cuff);
       doll.style.setProperty('--body-cutoff', shoe ? `${100 * shoe.cut / 836}%` : '100%');
       doll.style.setProperty('--body-start', top ? `${100 * top.cut / 836}%` : '0%');
@@ -424,7 +491,8 @@
       return document.elementFromPoint(event.clientX, event.clientY)?.closest('.scene, .tray');
     }
 
-    function enableDrag(card, id) {
+    function enableDrag(card, item) {
+      const id = item.id;
       let suppressClick = false;
       card.addEventListener('click', event => {
         if (suppressClick && event.detail > 0) event.stopImmediatePropagation();
@@ -519,7 +587,7 @@
       const group = trayGroupFor(item);
       card.style.gridColumn = String(group.children.length + 1);
       group.append(card);
-      enableDrag(card, item.id);
+      enableDrag(card, item);
       card.addEventListener('click', () => {
         const owner = placements.get(item.id);
         if (owner && selected && selected !== item.id && placements.get(selected) !== owner) {
@@ -587,6 +655,39 @@
 
     refresh();
     announce(`Đã dùng 0/${items.length} món.`);
+
+    const game = document.querySelector('main');
+    const loadingOverlay = document.querySelector('#loading-overlay');
+    const loadingStatus = document.querySelector('#loading-status');
+    const loadingProgress = document.querySelector('#loading-progress');
+    const retryLoading = document.querySelector('#retry-loading');
+    const sceneLoaded = document.readyState === 'complete'
+      ? Promise.resolve()
+      : new Promise(resolve => window.addEventListener('load', resolve, { once: true }));
+
+    async function loadGameImages() {
+      const files = [...new Set(items.flatMap(filesForItem))];
+      retryLoading.hidden = true;
+      loadingStatus.textContent = 'Đang tải trò chơi…';
+      loadingProgress.max = files.length;
+      loadingProgress.value = 0;
+      const loading = files.map(async file => {
+        const success = await preloadOutfitImage(file, 'auto').done;
+        if (success) loadingProgress.value += 1;
+        return success;
+      });
+      const [results] = await Promise.all([Promise.all(loading), sceneLoaded]);
+      if (results.every(Boolean)) {
+        loadingOverlay.hidden = true;
+        game.inert = false;
+      } else {
+        loadingStatus.textContent = 'Một số ảnh chưa tải được.';
+        retryLoading.hidden = false;
+      }
+    }
+
+    retryLoading.addEventListener('click', loadGameImages);
+    loadGameImages();
   </script>
 </body>
 </html>
